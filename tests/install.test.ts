@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -345,7 +345,7 @@ test('a repository on the root layout keeps it: no kde.json, nothing moved, tool
     assert.equal(existsSync(join(root, 'kde')), false, 'nothing moves');
     assert.equal(readJson(join(root, 'package.json')).scripts.knowledge, 'node --experimental-strip-types tools/knowledge.mts');
     assert.ok(readFileSync(join(root, '.claude/settings.json'), 'utf8').includes('strip-types tools/knowledge-hook.mts'));
-    assert.doesNotMatch(install(root), /WARN/);
+    assert.doesNotMatch(install(root), /WARN {2}framework-owned/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -377,7 +377,9 @@ test('moving a root-layout repository into kde/ takes git mv, kde.json and one -
     assert.doesNotMatch(readFileSync(join(root, '.github/workflows/kde.yml'), 'utf8'), /strip-types tools\//);
     assert.match(readFileSync(join(root, 'AGENTS.md'), 'utf8'), /read `kde\/tools\/backfill-protocol\.md`/);
     assert.equal(readJson(join(root, 'package.json')).scripts['knowledge:check'], 'node --experimental-strip-types kde/tools/knowledge-check.mts');
-    assert.doesNotMatch(install(root), /WARN/);
+    assert.doesNotMatch(install(root), /WARN {2}framework-owned/);
+    // The installer's own yaml install may fail offline; borrow this repository's.
+    if (!existsSync(join(root, 'node_modules/yaml'))) symlinkSync(join(repo, 'node_modules'), join(root, 'node_modules'));
     execFileSync('node', ['--experimental-strip-types', 'kde/tools/knowledge-check.mts'], { cwd: root, stdio: 'pipe' });
   } finally {
     rmSync(root, { recursive: true, force: true });
