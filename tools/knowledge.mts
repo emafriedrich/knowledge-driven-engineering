@@ -22,7 +22,7 @@ import { pathToFileURL } from 'node:url';
 import { isMap, parse as parseYaml, parseDocument } from 'yaml';
 import type { Document } from 'yaml';
 
-import { checkKnowledge, documentType, knowledgeDir, loadCatalogs, values, type Catalog, type CatalogDomain } from './knowledge-check.mts';
+import { checkKnowledge, documentType, kdeConfig, knowledgeDir, loadCatalogs, values, type Catalog, type CatalogDomain } from './knowledge-check.mts';
 import { generateManifests } from './knowledge-context.mts';
 
 type TypeSpec = { template: string; folder: string; prefix: string; active: string | null };
@@ -171,7 +171,8 @@ function nextId(prefix: string, used: Set<number>): string {
 }
 
 // The domain's own prefix for a type (FD-DR, KDE-RFC, DR...), read from what it
-// already has; the framework default when it has nothing of that type yet.
+// already has. When it has nothing of that type yet: kde.json idPrefix in front
+// of the type's prefix (EV-DR), or the bare type prefix (DR) without one.
 function inferPrefix(type: string, spec: TypeSpec, root: string, domain: CatalogDomain, documents: { file: string; data: Record<string, unknown> }[]): string {
   const counts = new Map<string, number>();
   for (const document of documents) {
@@ -181,7 +182,8 @@ function inferPrefix(type: string, spec: TypeSpec, root: string, domain: Catalog
     const match = /^(.*)-\d+$/.exec(String(document.data.id ?? ''));
     if (match) counts.set(match[1], (counts.get(match[1]) ?? 0) + 1);
   }
-  let best = spec.prefix;
+  const idPrefix = kdeConfig(root).idPrefix;
+  let best = idPrefix ? `${idPrefix}-${spec.prefix}` : spec.prefix;
   let bestCount = 0;
   for (const [prefix, count] of counts) {
     if (count > bestCount) {
@@ -252,7 +254,7 @@ export function commandNew(
   const { domain } = findDomain(root, domainName);
   if (!domain.path) throw new CommandError(`domain ${domainName} has no path in its catalog`);
 
-  const templateFile = join(root, 'templates', spec.template);
+  const templateFile = join(root, kdeConfig(root).templates, spec.template);
   if (!existsSync(templateFile)) throw new CommandError(`template ${relative(root, templateFile)} is missing — run the installer`);
 
   const { documents } = checkKnowledge(root);
@@ -714,12 +716,13 @@ a why matters, it gets its own Decision Record.
 // The command never audits: it says, every time, that the next move is the
 // agent's, and where the agent finds the protocol.
 function backfillHandoff(root: string, domainName: string, verb: string): string[] {
+  const protocol = `${kdeConfig(root).tools}/backfill-protocol.md`;
   const lines = [
     'nothing is audited by this command — the audit is your coding agent\'s job:',
-    `  ask it to "${verb} the ${domainName} domain"; it follows tools/backfill-protocol.md, which the KDE section of AGENTS.md points to`,
+    `  ask it to "${verb} the ${domainName} domain"; it follows ${protocol}, which the KDE section of AGENTS.md points to`,
   ];
-  if (!existsSync(join(root, 'tools', 'backfill-protocol.md'))) {
-    lines.push('tools/backfill-protocol.md is missing — refresh the framework files with install.sh --upgrade');
+  if (!existsSync(join(root, protocol))) {
+    lines.push(`${protocol} is missing — refresh the framework files with install.sh --upgrade`);
   }
   return lines;
 }
@@ -745,7 +748,7 @@ export function commandBackfill(root: string, domainName: string): CommandResult
       baseline = { id, status: 'draft' };
     }
     writeFileSync(sessionFile, [
-      `# Backfill session state for ${domainName}; the protocol is tools/backfill-protocol.md.`,
+      `# Backfill session state for ${domainName}; the protocol is ${kdeConfig(root).tools}/backfill-protocol.md.`,
       '# The agent records each rule it presents; the disposition is recorded as the',
       '# human gives it. Approved rules live on as specs — this file is session',
       '# history, never current truth. Archive or delete it once the domain is mined.',
@@ -970,7 +973,7 @@ const USAGE = `usage:
   knowledge promote <ID> --by <human> [--topic <name>] [--to implemented]
   knowledge supersede <OLD-ID> --by <NEW-ID> [--approved-by <human>]   (promotes a draft NEW-ID)
   knowledge domain add <name> --description "<text>" [--code-paths a/ b/] [--catalog <file>]
-  knowledge backfill <domain>   (opens or resumes a backfill session; the audit itself is an agent's, see tools/backfill-protocol.md)
+  knowledge backfill <domain>   (opens or resumes a backfill session; the audit itself is an agent's, see backfill-protocol.md in the tools directory)
   knowledge renumber <OLD-ID> <NEW-ID>
   knowledge done <TASK-ID> [--by <name>]
   knowledge accept <SPEC-ID> | --promoted <base-ref>

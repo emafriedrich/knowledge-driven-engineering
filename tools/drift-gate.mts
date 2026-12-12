@@ -8,7 +8,7 @@
 import { execSync } from 'node:child_process';
 import { relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { checkKnowledge, documentType, loadCatalogs, values } from './knowledge-check.mts';
+import { checkKnowledge, documentType, kdeConfig, loadCatalogs, values } from './knowledge-check.mts';
 
 const CURRENT_TRUTH = new Set(['accepted', 'implemented', 'current']);
 const DRAFT = new Set(['draft', 'in-review']);
@@ -113,7 +113,8 @@ const executedDirectly = process.argv[1] && import.meta.url === pathToFileURL(pr
 
 if (executedDirectly) {
   const root = process.cwd();
-  const baseRef = process.env.DRIFT_BASE_REF ?? 'origin/main';
+  // DRIFT_BASE_REF (set by CI from the pull request) wins over kde.json baseBranch.
+  const baseRef = process.env.DRIFT_BASE_REF ?? `origin/${kdeConfig(root).baseBranch}`;
   const prBody = process.env.PR_BODY ?? '';
 
   let changed: string[] = [];

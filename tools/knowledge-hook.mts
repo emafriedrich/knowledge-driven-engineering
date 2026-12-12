@@ -11,20 +11,35 @@ type HookInput = {
   tool_input?: { file_path?: string };
 };
 
-// Mirrors knowledgeDir() in knowledge-check.mts without importing it, so the
-// hook stays cheap on the ordinary code edits that never reach the validator.
-function knowledgeDir(): string {
+// Mirrors kdeConfig() in knowledge-check.mts without importing it, so the hook
+// stays cheap on the ordinary code edits that never reach the validator.
+// kde.json first (KDE-RFC-021), then package.json kde.knowledge (DR-021).
+const clean = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() ? value.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '') || '.' : null;
+const under = (dir: string, name: string): string => (dir === '.' ? name : `${dir}/${name}`);
+
+function readJson(file: string): Record<string, unknown> | null {
   try {
-    const configured = (JSON.parse(readFileSync('package.json', 'utf8')) as { kde?: { knowledge?: unknown } }).kde?.knowledge;
-    if (typeof configured === 'string' && configured.trim()) return configured.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+    return JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
   } catch {
-    // No package.json or not JSON: the default applies.
+    return null; // Missing or not JSON: the defaults apply.
   }
-  return 'knowledge';
 }
 
-const KNOWLEDGE_DIR = knowledgeDir();
-const KNOWLEDGE_PATH_PATTERN = new RegExp(`(^|[\\\\/])(${KNOWLEDGE_DIR.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}|templates)([\\\\/]|$)|index\\.yaml$`);
+function watchedDirs(): string[] {
+  const config = existsSync('kde.json') ? readJson('kde.json') : null;
+  if (config) {
+    const dir = clean(config.dir) ?? '.';
+    return [clean(config.knowledge) ?? under(dir, 'knowledge'), clean(config.templates) ?? under(dir, 'templates')];
+  }
+  const legacy = (readJson('package.json')?.kde as { knowledge?: unknown } | undefined)?.knowledge;
+  return [clean(legacy) ?? 'knowledge', 'templates'];
+}
+
+const WATCHED = watchedDirs();
+const KNOWLEDGE_DIR = WATCHED[0];
+const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const KNOWLEDGE_PATH_PATTERN = new RegExp(`(^|[\\\\/])(${WATCHED.map(escape).join('|')})([\\\\/]|$)|index\\.yaml$|(^|[\\\\/])kde\\.json$`);
 
 let input: HookInput = {};
 try {

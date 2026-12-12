@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { checkKnowledge, documentType, knowledgeDir, loadCatalogs } from '../tools/knowledge-check.mts';
+import { checkKnowledge, documentType, kdeConfig, knowledgeDir, loadCatalogs } from '../tools/knowledge-check.mts';
 
 // Documents are only validated inside a cataloged knowledge tree, so every
 // fixture that expects validation ships this catalog.
@@ -467,5 +467,32 @@ test('knowledgeDir falls back to knowledge/ and rejects directories the walker w
     assert.throws(() => knowledgeDir(escaped), /kde\.knowledge must be a relative directory/);
   } finally {
     for (const root of [plain, broken, dotted, escaped]) rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('kde.json: dir is the base for knowledge, tools and templates, each overridable; it wins over package.json', () => {
+  const root = fixture({
+    'kde.json': JSON.stringify({ dir: 'kde', knowledge: 'docs/knowledge', idPrefix: 'EV', baseBranch: 'trunk' }),
+    'package.json': JSON.stringify({ kde: { knowledge: 'ignored' } }),
+  });
+  try {
+    assert.deepEqual(kdeConfig(root), {
+      dir: 'kde', knowledge: 'docs/knowledge', tools: 'kde/tools', templates: 'kde/templates', idPrefix: 'EV', baseBranch: 'trunk', source: 'kde.json',
+    });
+    writeFileSync(join(root, 'kde.json'), JSON.stringify({ idPrefix: 'EV' }));
+    assert.equal(kdeConfig(root).knowledge, 'knowledge', 'no dir means the repository root');
+    assert.equal(kdeConfig(root).baseBranch, 'main');
+    writeFileSync(join(root, 'kde.json'), JSON.stringify({ dir: 'kde', idPrefix: 'ev' }));
+    assert.throws(() => kdeConfig(root), /idPrefix must be uppercase letters and digits/);
+    writeFileSync(join(root, 'kde.json'), JSON.stringify({ dir: '.kde' }));
+    assert.throws(() => kdeConfig(root), /kde\.json dir must be a relative directory/);
+    writeFileSync(join(root, 'kde.json'), '[');
+    assert.throws(() => kdeConfig(root), /kde\.json is not a JSON object/);
+    rmSync(join(root, 'kde.json'));
+    assert.deepEqual(kdeConfig(root), {
+      dir: '.', knowledge: 'ignored', tools: 'tools', templates: 'templates', idPrefix: null, baseBranch: 'main', source: 'package.json',
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

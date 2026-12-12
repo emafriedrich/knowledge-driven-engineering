@@ -7,15 +7,17 @@ This repository is two things at once: the definition of the method (HANDBOOK.md
 ```text
 your-project/
 +-- AGENTS.md                  <- retrieval order + precedence sections
-+-- knowledge/
-|   +-- index.yaml             <- your domain catalog
-|   +-- <your-domain>/
-|       +-- README.md
-|       +-- decisions/
-|           +-- index.yaml
-+-- templates/                 <- copied from this repo
-+-- tools/knowledge-check.mts   <- copied from this repo
-+-- .github/workflows/ci.yml   <- runs the validator
++-- kde.json                   <- where the framework lives, ID prefix, base branch
++-- kde/
+|   +-- knowledge/
+|   |   +-- index.yaml         <- your domain catalog
+|   |   +-- <your-domain>/
+|   |       +-- README.md
+|   |       +-- decisions/
+|   |           +-- index.yaml
+|   +-- templates/             <- copied from this repo
+|   +-- tools/                 <- copied from this repo
++-- .github/workflows/kde.yml  <- runs the validator
 ```
 
 What you do **not** copy: HANDBOOK.md, the `methodology` domain, `examples/`, `tests/`. Those define and exercise the method itself; link to them instead of vendoring them.
@@ -23,27 +25,53 @@ What you do **not** copy: HANDBOOK.md, the `methodology` domain, `examples/`, `t
 ## One-Command Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/emafriedrich/knowledge-driven-engineering/v0.9.0/install.sh | bash -s -- <your-first-domain>
+curl -fsSL https://raw.githubusercontent.com/emafriedrich/knowledge-driven-engineering/v0.10.0/install.sh | bash -s -- <your-first-domain>
 ```
 
 `install.sh` performs the manual steps below, is idempotent, and never overwrites an existing file (it skips and tells you). It detects your package manager (npm, pnpm — workspaces included, yarn, bun) for the `yaml` dependency, and a dependency failure warns instead of aborting the install. Run it from the root of your repository; pass your first domain name as the argument. It refuses to run in a subdirectory of a repository that already runs Knowledge-Driven Engineering — a second catalog nothing reads — and names the directory to run it from. The argument only seeds a fresh install: on a repository that already has `knowledge/index.yaml` the installer creates no domain and points you to `npm run knowledge -- domain add <name>`. Installing, upgrading (`--upgrade`) and adding a domain are three separate actions. Offline installs work from a local clone: `KDE_SOURCE=/path/to/clone bash install.sh <domain>`. The script installs the release it belongs to (the tag in its own URL); to install another release, a branch or a commit, set `KDE_VERSION=main` (or `KDE_VERSION=v0.7.2`) in front of the command.
 
-Canonical knowledge lives under `knowledge/` by default. To keep it elsewhere — `docs/knowledge`, `spec`, any directory your repository already reads — set `KDE_KNOWLEDGE_DIR=docs/knowledge` in front of a fresh install. The installer scaffolds the tree there, writes the agent rules with that path, and records it as `"kde": { "knowledge": "docs/knowledge" }` in `package.json`; every tool and later installer run reads the location back from that key, so nothing else needs the path. Domain paths inside the catalog are explicit already. The directory must be a relative path inside the repository; dot-directories such as `.agents/` or `.claude/` are refused, because the validator never scans them and knowledge reviewed in pull requests should not hide in a tool's folder. To relocate an installed tree, move it and change the `package.json` key by hand.
+### kde.json
+
+A fresh install puts everything it adds under one directory, `kde/`, and writes `kde.json` at the repository root (KDE-RFC-021):
+
+```json
+{
+  "dir": "kde",
+  "idPrefix": "EV",
+  "baseBranch": "main"
+}
+```
+
+- `dir` is the base. Knowledge, tools and templates live in `<dir>/knowledge`, `<dir>/tools` and `<dir>/templates`. Set `knowledge`, `tools` or `templates` to place one of them elsewhere, for example `"knowledge": "docs/knowledge"`.
+- `idPrefix` goes in front of every new ID in a domain that has none yet (`EV-DR-001`). The installer derives it from the project's name: the initials of a multi-word name (`entre-versiculos` gives `EV`), or the first three letters of a single word (`marketplace` gives `MAR`). It reads the `name` in `package.json` first, then the directory name. Change it to anything you like; a domain that already numbers its documents keeps its own prefix.
+- `baseBranch` is the branch the drift gate compares against outside CI. The installer reads it from `origin/HEAD`, or writes `main`. In CI the workflow passes the pull request's base branch, which wins.
+
+`kde.json` is adopter-owned: the installer writes it once and never touches it again. Every tool reads it. To choose places on a fresh install, set `KDE_DIR=<dir>` or `KDE_KNOWLEDGE_DIR=docs/knowledge` in front of the command. Every path must be a relative directory inside the repository; dot-directories such as `.agents/` or `.claude/` are refused, because the validator never scans them and knowledge reviewed in pull requests should not hide in a tool's folder.
+
+### Repositories installed before kde.json
+
+A repository installed with v0.9.0 or earlier has `knowledge/`, `tools/` and `templates/` at its root and no `kde.json`. That layout keeps working on every later release: the installer recognises it, refreshes the tools in place, and moves nothing. A `"kde": { "knowledge": "docs/knowledge" }` key in `package.json` (v0.9.0) is still read when there is no `kde.json`.
+
+To move such a repository into `kde/`:
+
+1. `mkdir kde && git mv knowledge tools templates kde/`, and change the `path` and `decision_index` entries in `kde/knowledge/index.yaml` to start with `kde/knowledge/`.
+2. Write `kde.json` with `{ "dir": "kde" }`, plus `idPrefix` and `baseBranch` if you want them. Move a `package.json` `kde.knowledge` key into it.
+3. Run the installer with `--upgrade`. It rewrites the `package.json` scripts, the workflow, the hook entries in `.claude/settings.json` and the `AGENTS.md` section with the new paths. A run without `--upgrade` lists them as stale.
 
 ## Upgrading
 
 The installer classifies what it writes by owner (DR-011):
 
-- **Framework-owned** — `tools/knowledge-check.mts`, `tools/knowledge-context.mts`, `tools/knowledge.mts`, `tools/drift-gate.mts`, `tools/knowledge-hook.mts`, `.github/workflows/kde.yml`, the `<!-- kde:begin -->` … `<!-- kde:end -->` section of `AGENTS.md` (DR-017), and the Knowledge-Driven Engineering hook entries in `.claude/settings.json`. Every copy carries a `kde-version: X.Y.Z` marker on its first line.
-- **Adopter-owned** — everything under `knowledge/` (or the directory `kde.knowledge` names), `templates/`, `AGENTS.md` outside the kde markers, and your `package.json` beyond the `kde` key and the `knowledge`, `knowledge:check` and `knowledge:context` scripts. Never touched, on any run. Templates are yours to shape to your team's conventions; the validator, not the template text, enforces KDE-SPEC-001.
+- **Framework-owned** — the tools (`knowledge-check.mts`, `knowledge-context.mts`, `knowledge.mts`, `drift-gate.mts`, `knowledge-hook.mts`, `backfill-protocol.md` in `kde/tools/`, or `tools/` on the root layout), `.github/workflows/kde.yml`, the `<!-- kde:begin -->` … `<!-- kde:end -->` section of `AGENTS.md` (DR-017), and the Knowledge-Driven Engineering hook entries in `.claude/settings.json`. Every copy carries a `kde-version: X.Y.Z` marker on its first line.
+- **Adopter-owned** — `kde.json`, the knowledge and templates directories, `AGENTS.md` outside the kde markers, and your `package.json` beyond the `kde` key and the `knowledge`, `knowledge:check` and `knowledge:context` scripts. Never touched, on any run. Templates are yours to shape to your team's conventions; the validator, not the template text, enforces KDE-SPEC-001.
 
 Every run compares the installed markers with the fetched version and warns when a framework-owned file differs — whether from a newer release upstream or a local edit. To refresh them:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/emafriedrich/knowledge-driven-engineering/v0.9.0/install.sh | bash -s -- --upgrade
+curl -fsSL https://raw.githubusercontent.com/emafriedrich/knowledge-driven-engineering/v0.10.0/install.sh | bash -s -- --upgrade
 ```
 
-`--upgrade` replaces framework-owned files that differ and reports each one (`upgrade tools/knowledge-check.mts (0.1.0 -> 0.2.0)`). A framework-owned file you edited locally is overwritten too, with an explicit `WARN` line naming it. Framework-owned files are not an extension point: if you need different validation behaviour, fork this repository and install from your fork; if the change would help everyone, contributions are welcome. Adopter-owned files are not touched by `--upgrade`. Templates are never overwritten; the installer prints a `note` line for each one that differs from the release, with the upstream URL, so you can decide whether to adopt the newer shape. Without branch protection and CODEOWNERS, human-only promotion is a procedural guarantee: the validator sees that an approver is recorded, not who typed it. New template files that a release adds (as `templates/model.md` and `templates/contract.md` were) arrive on a plain run, because the installer adds any file that does not exist yet.
+`--upgrade` replaces framework-owned files that differ and reports each one (`upgrade kde/tools/knowledge-check.mts (0.1.0 -> 0.2.0)`). A framework-owned file you edited locally is overwritten too, with an explicit `WARN` line naming it. Framework-owned files are not an extension point: if you need different validation behaviour, fork this repository and install from your fork; if the change would help everyone, contributions are welcome. Adopter-owned files are not touched by `--upgrade`. Templates are never overwritten; the installer prints a `note` line for each one that differs from the release, with the upstream URL, so you can decide whether to adopt the newer shape. Without branch protection and CODEOWNERS, human-only promotion is a procedural guarantee: the validator sees that an approver is recorded, not who typed it. New template files that a release adds (as `templates/model.md` and `templates/contract.md` were) arrive on a plain run, because the installer adds any file that does not exist yet.
 
 ## Manual Steps
 
