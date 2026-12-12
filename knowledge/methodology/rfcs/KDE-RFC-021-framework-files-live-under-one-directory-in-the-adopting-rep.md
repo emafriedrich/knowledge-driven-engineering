@@ -49,14 +49,17 @@ Other values are also fixed in code although some adopters need different ones: 
 
   ```json
   {
-    "dir": "kde"
+    "dir": "kde",
+    "idPrefix": "EV",
+    "baseBranch": "main"
   }
   ```
 
-  `dir` is the base. `knowledge`, `tools` and `templates` default to `<dir>/knowledge`, `<dir>/tools` and `<dir>/templates`; each can be set on its own when one of them must live elsewhere, for example `"knowledge": "docs/knowledge"`. Most repositories need only `dir`.
-- Settings beyond paths, proposed for the first version:
-  - `idPrefix`: the prefix `new` puts on every ID in this repository (`"MP"` gives `MP-DR-001`), replacing a per-command `--prefix` that people forget.
-  - `baseBranch`: the branch the drift gate compares against, replacing the `origin/main` default for repositories that use another name.
+  `idPrefix` and `baseBranch` are explained below. `dir` is the base. `knowledge`, `tools` and `templates` default to `<dir>/knowledge`, `<dir>/tools` and `<dir>/templates`; each can be set on its own when one of them must live elsewhere, for example `"knowledge": "docs/knowledge"`. Most repositories never set the three paths.
+- Settings beyond paths in the first version:
+  - `idPrefix`: the prefix `new` puts on every ID in this repository (`"EV"` gives `EV-DR-001`), replacing a per-command `--prefix` that people forget. A fresh install fills it in from the project's name: the `name` in `package.json` if there is one, otherwise the repository directory. A multi-word name gives its initials (`entre-versiculos` gives `EV`, `posadas-delivery` gives `PD`). A single word gives its first three letters (`marketplace` gives `MAR`). The installer writes the result into `kde.json`, so it is visible, the adopter can replace it, and it does not change if the directory is renamed later. A repository without `kde.json` gets no prefix, as today, so the IDs it already has keep their form.
+  - `baseBranch`: the branch the drift gate compares against, replacing the `origin/main` default for repositories that use another name. The installer fills it in from the repository's default branch when git can tell (`origin/HEAD`), and `main` otherwise. In CI, `DRIFT_BASE_REF` still overrides it.
+- Other values stay fixed until an adopter needs to change them, such as the 30-day agent-draft expiry and the directories the validator skips.
 - `kde.json` replaces the `package.json` `kde` key of DR-021 as the place to configure. The tools still read that key when `kde.json` is absent, so a v0.9.0 install keeps its configuration.
 
 ### Existing repositories
@@ -85,10 +88,9 @@ Resolved by emafriedrich on 2026-12-12:
 3. Existing repositories: supported on later versions without moving; configuration lives in a `kde.json` file. Adopted above.
 4. One setting or several: `dir` is the base and the three paths derive from it, each overridable. Adopted above.
 5. Order with RFC-010: RFC-010 is decided first. Adopted above.
+6. Settings beyond paths: `idPrefix`, generated from the project's name by default and replaceable by the adopter, and `baseBranch`. Adopted above.
 
-Still open:
-
-6. Which settings beyond paths belong in the first version. Proposed: `idPrefix` and `baseBranch`. Candidates left out until an adopter needs them: the agent-draft expiry (30 days today) and extra directories for the validator to skip.
+None left open.
 
 ## Outcome
 
