@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -28,52 +28,52 @@ test('installer stamps framework-owned files with the package.json version and r
   try {
     const fresh = install(root, 'shop');
     assert.match(fresh, new RegExp(`Installing Knowledge-Driven Engineering ${version.replace(/\./g, '\\.')} into`));
-    assert.match(fresh, /add {3}tools\/knowledge-check\.mts/);
+    assert.match(fresh, /add {3}kde\/tools\/knowledge-check\.mts/);
     assert.doesNotMatch(fresh, /WARN {2}framework-owned/);
 
     for (const tool of ['knowledge-check', 'knowledge-context', 'drift-gate', 'knowledge-hook']) {
-      assert.equal(firstLine(join(root, `tools/${tool}.mts`)), `// kde-version: ${version}`);
+      assert.equal(firstLine(join(root, `kde/tools/${tool}.mts`)), `// kde-version: ${version}`);
     }
     assert.equal(firstLine(join(root, '.github/workflows/kde.yml')), `# kde-version: ${version}`);
     // Markdown framework files close their marker comment, so the marker stays invisible when rendered.
-    const protocol = join(root, 'tools/backfill-protocol.md');
+    const protocol = join(root, 'kde/tools/backfill-protocol.md');
     assert.equal(firstLine(protocol), `<!-- kde-version: ${version} -->`);
     assert.match(readFileSync(protocol, 'utf8'), /^# Backfill Protocol$/m);
-    assert.match(readFileSync(join(root, 'AGENTS.md'), 'utf8'), /read `tools\/backfill-protocol\.md` and follow it/);
+    assert.match(readFileSync(join(root, 'AGENTS.md'), 'utf8'), /read `kde\/tools\/backfill-protocol\.md` and follow it/);
 
     // Second run: everything up to date, nothing rewritten, no warning.
     const again = install(root);
-    assert.match(again, new RegExp(`ok {4}tools/knowledge-check\\.mts \\(kde ${version.replace(/\./g, '\\.')}\\)`));
+    assert.match(again, new RegExp(`ok {4}kde/tools/knowledge-check\\.mts \\(kde ${version.replace(/\./g, '\\.')}\\)`));
     assert.doesNotMatch(again, /WARN {2}framework-owned/);
 
     // Simulate a repository that installed an older release, edited a tool locally,
     // and customised a template.
-    const check = join(root, 'tools/knowledge-check.mts');
+    const check = join(root, 'kde/tools/knowledge-check.mts');
     writeFileSync(check, readFileSync(check, 'utf8').replace(/^.*\n/, '// kde-version: 0.0.9\n'));
-    appendFileSync(join(root, 'tools/drift-gate.mts'), '// local edit\n');
-    appendFileSync(join(root, 'templates/rfc.md'), '\n## Team Section\n');
+    appendFileSync(join(root, 'kde/tools/drift-gate.mts'), '// local edit\n');
+    appendFileSync(join(root, 'kde/templates/rfc.md'), '\n## Team Section\n');
 
     const stale = install(root);
-    assert.match(stale, /skip {2}tools\/knowledge-check\.mts/);
+    assert.match(stale, /skip {2}kde\/tools\/knowledge-check\.mts/);
     assert.match(stale, new RegExp(`WARN {2}framework-owned files differ from kde ${version.replace(/\./g, '\\.')} \\(installed: 0\\.0\\.9\\)`));
-    assert.match(stale, /- tools\/knowledge-check\.mts\n\s+- tools\/drift-gate\.mts/);
+    assert.match(stale, /- kde\/tools\/knowledge-check\.mts\n\s+- kde\/tools\/drift-gate\.mts/);
     assert.match(stale, /Re-run with --upgrade/);
     assert.equal(firstLine(check), '// kde-version: 0.0.9', 'a run without --upgrade must not rewrite framework files');
 
     const upgraded = install(root, '--upgrade');
-    assert.match(upgraded, new RegExp(`upgrade tools/knowledge-check\\.mts \\(0\\.0\\.9 -> ${version.replace(/\./g, '\\.')}\\)`));
-    assert.match(upgraded, /WARN {2}tools\/drift-gate\.mts had local edits; overwritten with kde /);
-    assert.match(upgraded, /note {2}templates\/rfc\.md differs from kde .* \(yours; not touched\)/);
-    assert.match(upgraded, /skip {2}templates\/spec\.md/, 'an untouched template is not noted');
+    assert.match(upgraded, new RegExp(`upgrade kde/tools/knowledge-check\\.mts \\(0\\.0\\.9 -> ${version.replace(/\./g, '\\.')}\\)`));
+    assert.match(upgraded, /WARN {2}kde\/tools\/drift-gate\.mts had local edits; overwritten with kde /);
+    assert.match(upgraded, /note {2}kde\/templates\/rfc\.md differs from kde .* \(yours; not touched\)/);
+    assert.match(upgraded, /skip {2}kde\/templates\/spec\.md/, 'an untouched template is not noted');
     assert.doesNotMatch(upgraded, /WARN {2}framework-owned/);
     assert.equal(firstLine(check), `// kde-version: ${version}`);
-    assert.doesNotMatch(readFileSync(join(root, 'tools/drift-gate.mts'), 'utf8'), /local edit/);
+    assert.doesNotMatch(readFileSync(join(root, 'kde/tools/drift-gate.mts'), 'utf8'), /local edit/);
 
     // The closing --> is not part of the version: an old markdown marker upgrades like any tool.
     writeFileSync(protocol, readFileSync(protocol, 'utf8').replace(/^.*\n/, '<!-- kde-version: 0.0.9 -->\n'));
-    assert.match(install(root), /- tools\/backfill-protocol\.md/);
-    assert.match(install(root, '--upgrade'), new RegExp(`upgrade tools/backfill-protocol\\.md \\(0\\.0\\.9 -> ${version.replace(/\./g, '\\.')}\\)`));
-    assert.match(readFileSync(join(root, 'templates/rfc.md'), 'utf8'), /## Team Section/, '--upgrade must not touch adopter-owned templates');
+    assert.match(install(root), /- kde\/tools\/backfill-protocol\.md/);
+    assert.match(install(root, '--upgrade'), new RegExp(`upgrade kde/tools/backfill-protocol\\.md \\(0\\.0\\.9 -> ${version.replace(/\./g, '\\.')}\\)`));
+    assert.match(readFileSync(join(root, 'kde/templates/rfc.md'), 'utf8'), /## Team Section/, '--upgrade must not touch adopter-owned templates');
 
     // A copy from before markers existed is reported as pre-0.1.0, not as current.
     writeFileSync(check, readFileSync(check, 'utf8').replace(/^.*\n/, ''));
@@ -88,7 +88,7 @@ test('installer refuses a subdirectory of a repository that already runs KDE, an
   try {
     execFileSync('git', ['init', '-q'], { cwd: root });
     const fresh = install(root, 'shop');
-    assert.match(fresh, /Existing codebase\? Recover the behavior that lives only in code[\s\S]*npm run knowledge -- backfill shop[\s\S]*"backfill the shop domain" — it follows tools\/backfill-protocol\.md/);
+    assert.match(fresh, /Existing codebase\? Recover the behavior that lives only in code[\s\S]*npm run knowledge -- backfill shop[\s\S]*"backfill the shop domain" — it follows kde\/tools\/backfill-protocol\.md/);
     assert.match(fresh, /Starting fresh\? Seed current truth/);
 
     const nested = join(root, 'apps', 'api');
@@ -114,13 +114,13 @@ test('a domain argument on an installed repository creates nothing and points at
   const root = mkdtempSync(join(tmpdir(), 'kde-install-test-'));
   try {
     install(root, 'shop');
-    const catalog = readFileSync(join(root, 'knowledge/index.yaml'), 'utf8');
+    const catalog = readFileSync(join(root, 'kde/knowledge/index.yaml'), 'utf8');
 
     const again = install(root, 'payments');
     assert.match(again, /WARN {2}KDE is already installed here/);
     assert.match(again, /npm run knowledge -- domain add payments/);
-    assert.equal(existsSync(join(root, 'knowledge/payments')), false, 'an uncataloged domain folder must not be created');
-    assert.equal(readFileSync(join(root, 'knowledge/index.yaml'), 'utf8'), catalog);
+    assert.equal(existsSync(join(root, 'kde/knowledge/payments')), false, 'an uncataloged domain folder must not be created');
+    assert.equal(readFileSync(join(root, 'kde/knowledge/index.yaml'), 'utf8'), catalog);
 
     // Re-running the original command stays quiet: the domain already exists.
     assert.doesNotMatch(install(root, 'shop'), /already installed/);
@@ -133,7 +133,8 @@ test('the installed kde section carries every hard rule of the framework AGENTS.
   const root = mkdtempSync(join(tmpdir(), 'kde-install-test-'));
   try {
     install(root, 'shop');
-    const installed = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+    // This repository runs the root layout; an install names its own paths (kde/tools/...).
+    const installed = readFileSync(join(root, 'AGENTS.md'), 'utf8').replaceAll('kde/tools/', 'tools/');
     const own = readFileSync(join(repo, 'AGENTS.md'), 'utf8');
     const rules = own.split('## Hard Rules')[1].split('\n').filter((line) => line.startsWith('- '));
     assert.ok(rules.length > 0);
@@ -195,7 +196,7 @@ test('the installer downloads the release that matches its own version unless KD
   }
 });
 
-test('KDE_KNOWLEDGE_DIR relocates the knowledge tree and is remembered in package.json', () => {
+test('KDE_KNOWLEDGE_DIR relocates the knowledge tree and is remembered in kde.json', () => {
   const root = mkdtempSync(join(tmpdir(), 'kde-install-test-'));
   try {
     const out = execFileSync('bash', [join(repo, 'install.sh'), 'shop'], {
@@ -203,18 +204,19 @@ test('KDE_KNOWLEDGE_DIR relocates the knowledge tree and is remembered in packag
       encoding: 'utf8',
       env: { ...process.env, KDE_SOURCE: repo, KDE_KNOWLEDGE_DIR: 'docs/knowledge/', npm_config_offline: 'true', npm_config_loglevel: 'silent' },
     });
-    assert.match(out, /set {3}package\.json kde\.knowledge=docs\/knowledge/);
-    assert.equal(existsSync(join(root, 'knowledge')), false, 'the default directory is not created');
-    assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).kde.knowledge, 'docs/knowledge');
+    assert.match(out, /add {3}kde\.json \(dir=kde, knowledge=docs\/knowledge,/);
+    assert.equal(existsSync(join(root, 'kde/knowledge')), false, 'the default directory is not created');
+    assert.equal(JSON.parse(readFileSync(join(root, 'kde.json'), 'utf8')).knowledge, 'docs/knowledge');
+    assert.equal(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).kde, undefined, 'kde.json holds the paths, not package.json');
     assert.match(readFileSync(join(root, 'docs/knowledge/index.yaml'), 'utf8'), /path: docs\/knowledge\/shop/);
     assert.ok(existsSync(join(root, 'docs/knowledge/shop/decisions/index.yaml')));
     assert.match(readFileSync(join(root, 'AGENTS.md'), 'utf8'), /lives under `docs\/knowledge\/`/);
     assert.match(readFileSync(join(root, 'docs/knowledge/shop/README.md'), 'utf8'), /Read `docs\/knowledge\/index\.yaml`/);
 
-    // A later run without the variable reads the location back from package.json.
+    // A later run without the variable reads the location back from kde.json.
     const again = install(root);
     assert.match(again, /skip {2}docs\/knowledge\/index\.yaml/);
-    assert.equal(existsSync(join(root, 'knowledge')), false);
+    assert.equal(existsSync(join(root, 'kde/knowledge')), false);
 
     // A conflicting variable on an installed repository is refused, not applied.
     const moved = execFileSync('bash', [join(repo, 'install.sh')], {
@@ -222,7 +224,7 @@ test('KDE_KNOWLEDGE_DIR relocates the knowledge tree and is remembered in packag
       encoding: 'utf8',
       env: { ...process.env, KDE_SOURCE: repo, KDE_KNOWLEDGE_DIR: 'elsewhere', npm_config_offline: 'true', npm_config_loglevel: 'silent' },
     });
-    assert.match(moved, /WARN {2}knowledge already lives under docs\/knowledge\//);
+    assert.match(moved, /WARN {2}kde\.json places knowledge under docs\/knowledge\//);
     assert.equal(existsSync(join(root, 'elsewhere')), false);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -242,6 +244,143 @@ test('KDE_KNOWLEDGE_DIR rejects dot-directories, which the validator never scans
       /KDE_KNOWLEDGE_DIR must be a relative directory/,
     );
     assert.equal(existsSync(join(root, '.agents')), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// KDE-RFC-021: one framework directory, configured in kde.json.
+
+function installWith(cwd: string, env: Record<string, string>, ...args: string[]): string {
+  return execFileSync('bash', [join(repo, 'install.sh'), ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, KDE_SOURCE: repo, npm_config_offline: 'true', npm_config_loglevel: 'silent', ...env },
+  });
+}
+
+const readJson = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
+
+// What a repository installed before kde.json looks like: everything at the root.
+function toRootLayout(root: string): void {
+  for (const dir of ['knowledge', 'tools', 'templates']) renameSync(join(root, 'kde', dir), join(root, dir));
+  rmSync(join(root, 'kde'), { recursive: true });
+  rmSync(join(root, 'kde.json'));
+  const catalog = join(root, 'knowledge/index.yaml');
+  writeFileSync(catalog, readFileSync(catalog, 'utf8').replaceAll('kde/knowledge/', 'knowledge/'));
+  const pkg = readJson(join(root, 'package.json'));
+  for (const name of Object.keys(pkg.scripts)) pkg.scripts[name] = pkg.scripts[name].replace('kde/tools/', 'tools/');
+  writeFileSync(join(root, 'package.json'), JSON.stringify(pkg, null, 2));
+  for (const file of ['.github/workflows/kde.yml', '.claude/settings.json', 'AGENTS.md']) {
+    writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replaceAll('kde/tools/', 'tools/'));
+  }
+}
+
+test('a fresh install puts everything under kde/ and writes kde.json with a prefix from the project name', () => {
+  const parent = mkdtempSync(join(tmpdir(), 'kde-install-test-'));
+  const root = join(parent, 'entre-versiculos');
+  mkdirSync(root);
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: root });
+    execFileSync('git', ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk'], { cwd: root });
+    const out = install(root, 'shop');
+    assert.match(out, /add {3}kde\.json \(dir=kde, idPrefix=EV, baseBranch=trunk\)/);
+    assert.deepEqual(readJson(join(root, 'kde.json')), { dir: 'kde', idPrefix: 'EV', baseBranch: 'trunk' });
+    for (const path of ['kde/knowledge/index.yaml', 'kde/knowledge/shop/decisions/index.yaml', 'kde/tools/knowledge-check.mts', 'kde/templates/rfc.md']) {
+      assert.ok(existsSync(join(root, path)), `${path} exists`);
+    }
+    for (const path of ['knowledge', 'tools', 'templates']) assert.equal(existsSync(join(root, path)), false, `${path}/ is not at the root`);
+    assert.match(readFileSync(join(root, 'kde/knowledge/index.yaml'), 'utf8'), /path: kde\/knowledge\/shop/);
+    assert.equal(readJson(join(root, 'package.json')).scripts['knowledge:check'], 'node --experimental-strip-types kde/tools/knowledge-check.mts');
+    assert.match(readFileSync(join(root, '.github/workflows/kde.yml'), 'utf8'), /strip-types kde\/tools\/drift-gate\.mts/);
+    assert.doesNotMatch(readFileSync(join(root, '.github/workflows/kde.yml'), 'utf8'), /strip-types tools\//);
+    assert.match(readFileSync(join(root, '.claude/settings.json'), 'utf8'), /strip-types kde\/tools\/knowledge-hook\.mts/);
+    assert.match(readFileSync(join(root, 'AGENTS.md'), 'utf8'), /lives under `kde\/knowledge\/`[\s\S]*read `kde\/tools\/backfill-protocol\.md`/);
+
+    // kde.json is adopter-owned: edits survive every later run.
+    writeFileSync(join(root, 'kde.json'), JSON.stringify({ dir: 'kde', idPrefix: 'XV', baseBranch: 'trunk' }));
+    install(root, '--upgrade');
+    assert.equal(readJson(join(root, 'kde.json')).idPrefix, 'XV');
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test('idPrefix comes from the package name when there is one, and baseBranch falls back to main', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kde-install-test-'));
+  try {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@acme/marketplace' }));
+    install(root, 'shop');
+    assert.deepEqual(readJson(join(root, 'kde.json')), { dir: 'kde', idPrefix: 'MAR', baseBranch: 'main' });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('KDE_DIR chooses the base directory on a fresh install', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kde-install-test-'));
+  try {
+    installWith(root, { KDE_DIR: 'docs/kde/' }, 'shop');
+    assert.equal(readJson(join(root, 'kde.json')).dir, 'docs/kde');
+    assert.ok(existsSync(join(root, 'docs/kde/tools/knowledge.mts')));
+    assert.ok(existsSync(join(root, 'docs/kde/knowledge/shop/README.md')));
+    assert.throws(() => installWith(mkdtempSync(join(tmpdir(), 'kde-install-test-')), { KDE_DIR: '.kde' }, 'shop'), /KDE_DIR must be a relative directory/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a repository on the root layout keeps it: no kde.json, nothing moved, tools refreshed in place', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kde-install-test-'));
+  try {
+    install(root, 'shop');
+    toRootLayout(root);
+    const check = join(root, 'tools/knowledge-check.mts');
+    writeFileSync(check, readFileSync(check, 'utf8').replace(/^.*\n/, '// kde-version: 0.0.9\n'));
+
+    const out = install(root, '--upgrade');
+    assert.match(out, /upgrade tools\/knowledge-check\.mts \(0\.0\.9 -> /);
+    assert.match(out, /skip {2}knowledge\/index\.yaml/);
+    assert.equal(existsSync(join(root, 'kde.json')), false, 'kde.json is only written on a fresh install');
+    assert.equal(existsSync(join(root, 'kde')), false, 'nothing moves');
+    assert.equal(readJson(join(root, 'package.json')).scripts.knowledge, 'node --experimental-strip-types tools/knowledge.mts');
+    assert.ok(readFileSync(join(root, '.claude/settings.json'), 'utf8').includes('strip-types tools/knowledge-hook.mts'));
+    assert.doesNotMatch(install(root), /WARN {2}framework-owned/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('moving a root-layout repository into kde/ takes git mv, kde.json and one --upgrade', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kde-install-test-'));
+  try {
+    install(root, 'shop');
+    toRootLayout(root);
+
+    // The documented move.
+    mkdirSync(join(root, 'kde'));
+    for (const dir of ['knowledge', 'tools', 'templates']) renameSync(join(root, dir), join(root, 'kde', dir));
+    const catalog = join(root, 'kde/knowledge/index.yaml');
+    writeFileSync(catalog, readFileSync(catalog, 'utf8').replaceAll('knowledge/', 'kde/knowledge/'));
+    writeFileSync(join(root, 'kde.json'), JSON.stringify({ dir: 'kde' }));
+
+    // Without --upgrade the callers that still name tools/ are reported, not rewritten.
+    const plain = install(root);
+    assert.match(plain, /- \.github\/workflows\/kde\.yml/);
+    assert.match(plain, /- \.claude\/settings\.json:KDE-hooks/);
+    assert.match(plain, /- AGENTS\.md:KDE-section/);
+
+    install(root, '--upgrade');
+    const settings = readFileSync(join(root, '.claude/settings.json'), 'utf8');
+    assert.equal(settings.match(/knowledge-hook\.mts/g)?.length, 2, 'one PostToolUse and one Stop entry, the old ones replaced');
+    assert.ok(settings.includes('strip-types kde/tools/knowledge-hook.mts'));
+    assert.doesNotMatch(readFileSync(join(root, '.github/workflows/kde.yml'), 'utf8'), /strip-types tools\//);
+    assert.match(readFileSync(join(root, 'AGENTS.md'), 'utf8'), /read `kde\/tools\/backfill-protocol\.md`/);
+    assert.equal(readJson(join(root, 'package.json')).scripts['knowledge:check'], 'node --experimental-strip-types kde/tools/knowledge-check.mts');
+    assert.doesNotMatch(install(root), /WARN {2}framework-owned/);
+    // The installer's own yaml install may fail offline; borrow this repository's.
+    if (!existsSync(join(root, 'node_modules/yaml'))) symlinkSync(join(repo, 'node_modules'), join(root, 'node_modules'));
+    execFileSync('node', ['--experimental-strip-types', 'kde/tools/knowledge-check.mts'], { cwd: root, stdio: 'pipe' });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

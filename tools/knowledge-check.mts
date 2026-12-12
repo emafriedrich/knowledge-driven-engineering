@@ -148,25 +148,89 @@ export type Catalog = {
   domains: Map<string, CatalogDomain>;
 };
 
-// The directory that holds the root catalog, relative to the repository root.
-// Adopters rename or move it with `"kde": { "knowledge": "docs/knowledge" }` in
-// package.json; the default is `knowledge`. Domain paths inside the catalog are
-// already explicit, so this is the only path the tools assume.
-export function knowledgeDir(root = process.cwd()): string {
-  const file = join(root, 'package.json');
-  if (!existsSync(file)) return 'knowledge';
-  let configured: unknown;
+// Repository configuration (KDE-RFC-021). `kde.json` at the repository root
+// says where the framework lives: `dir` is the base, and `knowledge`, `tools`
+// and `templates` default to directories inside it. Without `kde.json` the
+// repository uses the root layout of v0.9.0 and earlier: tools/ and templates/
+// at the root, and knowledge/ unless package.json sets `kde.knowledge` (DR-021).
+export type KdeConfig = {
+  dir: string;
+  knowledge: string;
+  tools: string;
+  templates: string;
+  idPrefix: string | null;
+  baseBranch: string;
+  // Where the configuration came from, for messages.
+  source: 'kde.json' | 'package.json' | 'default';
+};
+
+export const CONFIG_FILE = 'kde.json';
+
+function configuredPath(value: unknown, key: string, from: string): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`${from} ${key} must be a non-empty string, got ${JSON.stringify(value)}`);
+  const path = value.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (path === '.' || path === '') return '.';
+  if (path.startsWith('/') || path.split('/').some((segment) => segment === '' || segment === '..' || segment.startsWith('.'))) {
+    throw new Error(`${from} ${key} must be a relative directory inside the repository with no dot-segments, got ${JSON.stringify(value)}`);
+  }
+  return path;
+}
+
+const under = (dir: string, name: string): string => (dir === '.' ? name : `${dir}/${name}`);
+
+function readJson(file: string): Record<string, unknown> | null {
+  if (!existsSync(file)) return null;
   try {
-    configured = (JSON.parse(readFileSync(file, 'utf8')) as { kde?: { knowledge?: unknown } }).kde?.knowledge;
+    const parsed = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
   } catch {
-    return 'knowledge';
+    return null;
   }
-  if (typeof configured !== 'string' || !configured.trim()) return 'knowledge';
-  const dir = configured.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
-  if (!dir || dir.startsWith('/') || dir.split('/').some((segment) => segment === '' || segment === '..' || segment.startsWith('.'))) {
-    throw new Error(`package.json kde.knowledge must be a relative directory inside the repository with no dot-segments, got ${JSON.stringify(configured)}`);
+}
+
+export function kdeConfig(root = process.cwd()): KdeConfig {
+  const configFile = join(root, CONFIG_FILE);
+  if (existsSync(configFile)) {
+    const config = readJson(configFile);
+    if (!config) throw new Error(`${CONFIG_FILE} is not a JSON object`);
+    const dir = configuredPath(config.dir, 'dir', CONFIG_FILE) ?? '.';
+    const idPrefix = config.idPrefix;
+    if (idPrefix !== undefined && idPrefix !== null && (typeof idPrefix !== 'string' || !/^[A-Z][A-Z0-9]*$/.test(idPrefix))) {
+      throw new Error(`${CONFIG_FILE} idPrefix must be uppercase letters and digits starting with a letter, like "EV", got ${JSON.stringify(idPrefix)}`);
+    }
+    const baseBranch = config.baseBranch;
+    if (baseBranch !== undefined && (typeof baseBranch !== 'string' || !baseBranch.trim())) {
+      throw new Error(`${CONFIG_FILE} baseBranch must be a non-empty string, got ${JSON.stringify(baseBranch)}`);
+    }
+    return {
+      dir,
+      knowledge: configuredPath(config.knowledge, 'knowledge', CONFIG_FILE) ?? under(dir, 'knowledge'),
+      tools: configuredPath(config.tools, 'tools', CONFIG_FILE) ?? under(dir, 'tools'),
+      templates: configuredPath(config.templates, 'templates', CONFIG_FILE) ?? under(dir, 'templates'),
+      idPrefix: typeof idPrefix === 'string' ? idPrefix : null,
+      baseBranch: typeof baseBranch === 'string' ? baseBranch.trim() : 'main',
+      source: 'kde.json',
+    };
   }
-  return dir;
+  const legacy = (readJson(join(root, 'package.json'))?.kde as { knowledge?: unknown } | undefined)?.knowledge;
+  const knowledge = typeof legacy === 'string' && legacy.trim() ? configuredPath(legacy, 'kde.knowledge', 'package.json') : null;
+  return {
+    dir: '.',
+    knowledge: knowledge ?? 'knowledge',
+    tools: 'tools',
+    templates: 'templates',
+    idPrefix: null,
+    baseBranch: 'main',
+    source: knowledge ? 'package.json' : 'default',
+  };
+}
+
+// The directory that holds the root catalog, relative to the repository root.
+// Domain paths inside the catalog are already explicit, so this is the only
+// knowledge path the tools assume.
+export function knowledgeDir(root = process.cwd()): string {
+  return kdeConfig(root).knowledge;
 }
 
 function findCatalogFiles(root: string, files: string[]): string[] {

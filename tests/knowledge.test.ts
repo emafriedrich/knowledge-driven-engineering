@@ -503,3 +503,27 @@ test('domain add and new follow package.json kde.knowledge when no --catalog is 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('kde.json: new takes templates from the configured directory and puts idPrefix on a domain with no ids yet', () => {
+  const root = mkdtempSync(join(tmpdir(), 'knowledge-cmd-test-'));
+  try {
+    cpSync(join(repo, 'templates'), join(root, 'kde/templates'), { recursive: true });
+    mkdirSync(join(root, 'kde/knowledge/checkout'), { recursive: true });
+    writeFileSync(join(root, 'kde.json'), JSON.stringify({ dir: 'kde', idPrefix: 'EV' }));
+    writeFileSync(join(root, 'kde/knowledge/index.yaml'), 'domains:\n  checkout:\n    path: kde/knowledge/checkout\n    description: Checkout.\n  legacy:\n    path: kde/knowledge/legacy\n    description: Legacy.\n');
+    mkdirSync(join(root, 'kde/knowledge/legacy/decisions'), { recursive: true });
+    writeFileSync(join(root, 'kde/knowledge/legacy/decisions/DR-007-old.md'), '---\nid: DR-007\ntitle: Old\nstatus: draft\ncreated: 2026-01-01\nupdated: 2026-01-01\nscope: [legacy]\ntags: [decision]\n---\n\n# DR-007: Old\n');
+
+    const created = commandNew(root, 'decision', 'checkout', 'Carts expire', { by: 'human' });
+    assert.ok(created.changed.some((file) => file.startsWith('kde/knowledge/checkout/decisions/EV-DR-001-')), created.changed.join(', '));
+    // A domain that already numbers its records keeps its own prefix.
+    const legacy = commandNew(root, 'decision', 'legacy', 'Still bare', { by: 'human' });
+    assert.ok(legacy.changed.some((file) => file.startsWith('kde/knowledge/legacy/decisions/DR-008-')), legacy.changed.join(', '));
+    assert.deepEqual(checkKnowledge(root).errors, []);
+
+    rmSync(join(root, 'kde/templates'), { recursive: true });
+    assert.throws(() => commandNew(root, 'decision', 'checkout', 'No templates', { by: 'human' }), /template kde\/templates\/decision-record\.md is missing/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

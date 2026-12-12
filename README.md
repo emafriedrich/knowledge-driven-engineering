@@ -92,7 +92,7 @@ Requires Node 22.6+ (only for the tools; your project can be any stack).
 **Existing codebase** — from the repo root:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/emafriedrich/knowledge-driven-engineering/v0.9.0/install.sh | bash -s -- orders
+curl -fsSL https://raw.githubusercontent.com/emafriedrich/knowledge-driven-engineering/v0.10.0/install.sh | bash -s -- orders
 npm run knowledge -- backfill orders
 ```
 
@@ -105,7 +105,7 @@ npm run knowledge -- new decision orders "Orders are immutable after payment" --
 npm run knowledge -- promote DR-001 --by <you>
 ```
 
-The installer is idempotent, never overwrites your knowledge, and adds a Knowledge-Driven Engineering section to `AGENTS.md` plus Claude Code hooks that run the validator on every knowledge edit. Other harnesses with post-edit hooks can be wired the same way. Details in [ADOPTING.md](ADOPTING.md).
+The installer puts everything it adds under one `kde/` directory, configured in a `kde.json` at the root ([details](ADOPTING.md#kdejson)). It is idempotent, never overwrites your knowledge, and adds a Knowledge-Driven Engineering section to `AGENTS.md` plus Claude Code hooks that run the validator on every knowledge edit. Other harnesses with post-edit hooks can be wired the same way. Details in [ADOPTING.md](ADOPTING.md).
 
 ### Minimal adoption
 
