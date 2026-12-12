@@ -2,7 +2,7 @@
 # Installs Knowledge-Driven Engineering scaffolding into the current repository.
 #
 # Usage, from the root of your repository:
-#   curl -fsSL https://raw.githubusercontent.com/emafriedrich/knowledge-driven-engineering/v0.10.0/install.sh | bash -s -- <first-domain>
+#   curl -fsSL https://raw.githubusercontent.com/emafriedrich/knowledge-driven-engineering/v0.10.1/install.sh | bash -s -- <first-domain>
 #
 # From a local clone (offline / development):
 #   KDE_SOURCE=/path/to/knowledge-driven-engineering bash install.sh <first-domain>
@@ -45,7 +45,7 @@ done
 REPO_URL="https://github.com/emafriedrich/knowledge-driven-engineering"
 # Release this copy of the installer belongs to; bumped with package.json on
 # every release so a curl of the script installs the matching tools.
-DEFAULT_REF="v0.10.0"
+DEFAULT_REF="v0.10.1"
 REF="${KDE_VERSION:-${KDE_REF:-$DEFAULT_REF}}"
 
 say()  { printf '%s\n' "$*"; }
@@ -393,6 +393,9 @@ framework_file '#' "$WORKFLOW_SRC" .github/workflows/kde.yml
 rm -f "$WORKFLOW_SRC"
 
 # --- Claude Code hooks (optional layer; CI stays the hard guarantee) ---------
+# The command names the tools through $CLAUDE_PROJECT_DIR: Claude Code runs hooks
+# from the session's current directory, which drifts when a session cd's into a
+# subdirectory, and a relative path then points nowhere.
 # Merge the KDE hook entries into the settings without touching anything else.
 # An entry that runs knowledge-hook.mts from another path is a KDE entry left
 # behind by a moved tools directory: replaced with --upgrade, reported otherwise.
@@ -400,7 +403,7 @@ HOOK_SETTINGS_NEW=0
 [ -e .claude/settings.json ] || HOOK_SETTINGS_NEW=1
 mkdir -p .claude
 set +e
-KDE_HOOK_COMMAND="node --experimental-strip-types $TD/knowledge-hook.mts" KDE_UPGRADE="$UPGRADE" node -e '
+KDE_HOOK_COMMAND="node --experimental-strip-types \"\${CLAUDE_PROJECT_DIR:-.}/$TD/knowledge-hook.mts\"" KDE_UPGRADE="$UPGRADE" node -e '
   const fs = require("fs");
   const path = ".claude/settings.json";
   const settings = fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, "utf8")) : {};
