@@ -39,18 +39,17 @@ Knowledge-Driven Engineering methodology rules, examples, and agent guidance.
 | agent-rules-ownership | DR-017 | The agent rules section is framework-owned and stale templates are reported | 2026-09-21 |
 | backfill | DR-018 | Backfill recovers observed behavior into feature specs anchored to a baseline decision | 2026-09-29 |
 | artifact-choice | DR-019 | Agents draft a decision when the request is clear, an RFC when it is ambiguous, and a spec when behavior has many rules | 2026-09-30 |
+| framework-files-live-under-one-directory-configured-in-kde-j | DR-022 | Framework files live under one directory configured in kde.json | 2026-12-12 |
 
 ## Pending — NOT current truth, do not obey
 
 - `DR-020` (draft, agent-drafted): promote --topic names the catalog anchor of a current document; the validator warns on an unanchored current spec
 - `DR-021` (draft, agent-drafted): The knowledge directory is configurable through package.json kde.knowledge; dot-directories are refused
-- `DR-022` (draft, agent-drafted): Framework files live under one directory configured in kde.json
 - `KDE-RFC-010` (draft, agent-drafted): Distribute framework tooling as an npm package
 - `KDE-RFC-015` (draft, agent-drafted): Re-anchor agents in-session: the hook returns the domain manifest on code edits
 - `KDE-RFC-016` (draft, agent-drafted): External signals leave a mechanical trace: a draft must cite the ticket the work came from
 - `KDE-RFC-017` (draft, agent-drafted): Is the task artifact worth keeping when field use never wrote one
 - `KDE-RFC-018` (draft, agent-drafted): Decisions that span repositories: where a cross-service rule lives
-- `KDE-RFC-021` (draft, agent-drafted): Framework files live under one configurable directory, set in kde.json
 
 ## Rules
 

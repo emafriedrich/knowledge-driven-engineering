@@ -1,12 +1,12 @@
 ---
 id: DR-022
 title: Framework files live under one directory configured in kde.json
-status: draft
+status: accepted
 created: 2026-12-12
 updated: 2026-12-12
 authors: [emafriedrich]
 drafted_by: agent
-approved_by: []
+approved_by: [emafriedrich]
 scope: [methodology]
 tags: [decision]
 depends_on: [KDE-RFC-021, DR-011]

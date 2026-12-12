@@ -1,12 +1,12 @@
 ---
 id: KDE-RFC-021
 title: Framework files live under one configurable directory, set in kde.json
-status: draft
+status: accepted
 created: 2026-12-12
 updated: 2026-12-12
 authors: [emafriedrich]
 drafted_by: agent
-approved_by: []
+approved_by: [emafriedrich]
 motivated_by: "Field report, 2026-12-12: installing KDE into a four-entry static site added three top-level directories (knowledge/, tools/, templates/); the adopter asked to put them under one directory and only knowledge/ can move (DR-021)"
 scope: [methodology]
 tags: [rfc, tooling, installer, configuration]
