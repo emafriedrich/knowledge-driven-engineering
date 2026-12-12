@@ -260,6 +260,8 @@ function installWith(cwd: string, env: Record<string, string>, ...args: string[]
 }
 
 const readJson = (file: string) => JSON.parse(readFileSync(file, 'utf8'));
+// The hook command as it appears inside settings.json (JSON-escaped quotes).
+const HOOK = (tools: string) => `node --experimental-strip-types \\"\${CLAUDE_PROJECT_DIR:-.}/${tools}/knowledge-hook.mts\\"`;
 
 // What a repository installed before kde.json looks like: everything at the root.
 function toRootLayout(root: string): void {
@@ -294,7 +296,7 @@ test('a fresh install puts everything under kde/ and writes kde.json with a pref
     assert.equal(readJson(join(root, 'package.json')).scripts['knowledge:check'], 'node --experimental-strip-types kde/tools/knowledge-check.mts');
     assert.match(readFileSync(join(root, '.github/workflows/kde.yml'), 'utf8'), /strip-types kde\/tools\/drift-gate\.mts/);
     assert.doesNotMatch(readFileSync(join(root, '.github/workflows/kde.yml'), 'utf8'), /strip-types tools\//);
-    assert.match(readFileSync(join(root, '.claude/settings.json'), 'utf8'), /strip-types kde\/tools\/knowledge-hook\.mts/);
+    assert.ok(readFileSync(join(root, '.claude/settings.json'), 'utf8').includes(HOOK('kde/tools')));
     assert.match(readFileSync(join(root, 'AGENTS.md'), 'utf8'), /lives under `kde\/knowledge\/`[\s\S]*read `kde\/tools\/backfill-protocol\.md`/);
 
     // kde.json is adopter-owned: edits survive every later run.
@@ -344,7 +346,7 @@ test('a repository on the root layout keeps it: no kde.json, nothing moved, tool
     assert.equal(existsSync(join(root, 'kde.json')), false, 'kde.json is only written on a fresh install');
     assert.equal(existsSync(join(root, 'kde')), false, 'nothing moves');
     assert.equal(readJson(join(root, 'package.json')).scripts.knowledge, 'node --experimental-strip-types tools/knowledge.mts');
-    assert.ok(readFileSync(join(root, '.claude/settings.json'), 'utf8').includes('strip-types tools/knowledge-hook.mts'));
+    assert.ok(readFileSync(join(root, '.claude/settings.json'), 'utf8').includes(HOOK('tools')));
     assert.doesNotMatch(install(root), /WARN {2}framework-owned/);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -373,7 +375,7 @@ test('moving a root-layout repository into kde/ takes git mv, kde.json and one -
     install(root, '--upgrade');
     const settings = readFileSync(join(root, '.claude/settings.json'), 'utf8');
     assert.equal(settings.match(/knowledge-hook\.mts/g)?.length, 2, 'one PostToolUse and one Stop entry, the old ones replaced');
-    assert.ok(settings.includes('strip-types kde/tools/knowledge-hook.mts'));
+    assert.ok(settings.includes(HOOK('kde/tools')));
     assert.doesNotMatch(readFileSync(join(root, '.github/workflows/kde.yml'), 'utf8'), /strip-types tools\//);
     assert.match(readFileSync(join(root, 'AGENTS.md'), 'utf8'), /read `kde\/tools\/backfill-protocol\.md`/);
     assert.equal(readJson(join(root, 'package.json')).scripts['knowledge:check'], 'node --experimental-strip-types kde/tools/knowledge-check.mts');
@@ -381,6 +383,38 @@ test('moving a root-layout repository into kde/ takes git mv, kde.json and one -
     // The installer's own yaml install may fail offline; borrow this repository's.
     if (!existsSync(join(root, 'node_modules/yaml'))) symlinkSync(join(repo, 'node_modules'), join(root, 'node_modules'));
     execFileSync('node', ['--experimental-strip-types', 'kde/tools/knowledge-check.mts'], { cwd: root, stdio: 'pipe' });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the installed hook finds the repository through CLAUDE_PROJECT_DIR when the session sits in a subdirectory', () => {
+  const root = mkdtempSync(join(tmpdir(), 'kde-install-test-'));
+  try {
+    install(root, 'shop');
+    if (!existsSync(join(root, 'node_modules/yaml'))) symlinkSync(join(repo, 'node_modules'), join(root, 'node_modules'));
+    const broken = join(root, 'kde/knowledge/shop/decisions/DR-001-broken.md');
+    writeFileSync(broken, '---\nid: DR-001\n---\n\n# Broken\n');
+    const command = readJson(join(root, '.claude/settings.json')).hooks.PostToolUse[0].hooks[0].command as string;
+    const elsewhere = join(root, 'kde', 'knowledge');
+    const run = (env: Record<string, string>) => {
+      try {
+        execFileSync('bash', ['-c', command], {
+          cwd: elsewhere,
+          input: JSON.stringify({ hook_event_name: 'PostToolUse', tool_input: { file_path: broken } }),
+          env: { ...process.env, ...env },
+          stdio: 'pipe',
+        });
+        return 0;
+      } catch (error) {
+        return (error as { status: number }).status;
+      }
+    };
+    // Run from a subdirectory, as Claude Code does after the session cd's into one:
+    // the hook resolves itself and the catalog through CLAUDE_PROJECT_DIR and blocks the invalid edit.
+    assert.equal(run({ CLAUDE_PROJECT_DIR: root }), 2);
+    // Without the variable the relative fallback cannot find the hook; node fails, it does not block silently as valid.
+    assert.notEqual(run({ CLAUDE_PROJECT_DIR: '' }), 0);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
